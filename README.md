@@ -1,3 +1,40 @@
+# DeerFlow 2.0 上下文压缩评测
+
+基于 ByteDance DeerFlow v2.0.0（上游提交 `7e7f0410797693cf882594555ba414e0361d4c6f`）的学习项目。Long-history summarization can drop early evidence before the summarization model sees it. This project compares the original policy with sequential chunk summarization and tests that a failed summary preserves the original messages.
+
+实现先按顺序处理旧历史片段，每段带上上一段摘要。全部成功后才更新消息。上游源码和 MIT 许可证在本仓库保留，本地基线标记为 `upstream-v2.0.0`。上游 GitHub Actions 工作流存档于 `.github/upstream-workflows/`。
+
+## 对照结果
+
+固定 `gpt-6.2-sol`、4 条消息触发、保留最近 2 条、摘要预算 1,200 Token。4 组虚构样例覆盖早期出处、中段更正、两组负载及短历史对照。每项结果来自该样例一次运行。
+
+| 指标 | 原版 | 分段版 |
+| --- | ---: | ---: |
+| 答对的关键事实 | 3/12 | 12/12 |
+| 通过的样例 | 1/4 | 4/4 |
+| 摘要模型调用 | 4 | 25 |
+| 总输入 Token，含答题 | 11,008 | 23,760 |
+
+分段提高了这批长历史样例的证据保留率，同时增加了模型调用和 Token 开销。查看 [逐项结果](backend/compaction_eval/chunked-summary-comparison.json)。
+
+## 复现
+
+按下面的上游说明安装依赖和配置模型。从仓库根目录执行：
+
+```bash
+cd backend
+uv run pytest tests/test_summarization_middleware.py -q
+uv run python check_early_source.py
+```
+
+真实模型对照使用当前 `config.yaml` 中的默认模型。配置需开启压缩、使用 4 条消息触发、保留 2 条，并使用默认摘要模板。脚本会覆盖本次进程内的测试预算，调用真实模型并覆盖脚本同目录的结果 JSON。要求本地存在 `upstream-v2.0.0` Git 标签。
+
+```bash
+uv run python compaction_eval/compare_chunked_summary.py
+```
+
+---
+
 # 🦌 DeerFlow - 2.0
 
 English | [中文](./README_zh.md) | [日本語](./README_ja.md) | [Français](./README_fr.md) | [Русский](./README_ru.md)

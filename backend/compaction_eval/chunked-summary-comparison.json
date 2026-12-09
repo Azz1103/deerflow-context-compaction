@@ -1,0 +1,218 @@
+{
+  "upstream_commit": "7e7f0410797693cf882594555ba414e0361d4c6f",
+  "model": "gpt-6.2-sol",
+  "trigger_messages": 4,
+  "keep_messages": 2,
+  "summary_test_budget": 1200,
+  "cases": {
+    "early_source": {
+      "expected": {
+        "condition": "读多写少",
+        "p95_ms": 17,
+        "source": "附录表 A2"
+      },
+      "original": {
+        "checks": {
+          "condition": false,
+          "p95_ms": false,
+          "source": false
+        },
+        "pass": false,
+        "answer": {
+          "condition": null,
+          "p95_ms": null,
+          "source": null
+        },
+        "raw_answer": "{\"condition\":null,\"p95_ms\":null,\"source\":null}",
+        "summary": "Here is a summary of the conversation to date:\n\n## SESSION INTENT\nNone. The supplied history contains only appendix runtime logs, with no task stated.\n\n## SUMMARY\nAll log entries repeat the same information: the node is operating normally, and no new experimental data for the paper was reported.\n\n## ARTIFACTS\nAppendix runtime log text was provided inline. No files were created, modified, or accessed.\n\n## NEXT STEPS\nNone.",
+        "summary_call_input_tokens": [
+          3227
+        ],
+        "answer_input_tokens": 188,
+        "total_input_tokens": 3415
+      },
+      "chunked": {
+        "checks": {
+          "condition": true,
+          "p95_ms": true,
+          "source": true
+        },
+        "pass": true,
+        "answer": {
+          "condition": "读多写少",
+          "p95_ms": 17,
+          "source": "附录表 A2"
+        },
+        "raw_answer": "{\n  \"condition\": \"读多写少\",\n  \"p95_ms\": 17,\n  \"source\": \"附录表 A2\"\n}",
+        "summary": "Here is a summary of the conversation to date:\n\n- 论文甲：在读多写少的条件下，p95 为 17 ms（出处：附录表 A2）。\n- 附录运行日志显示节点状态正常，未提供新的论文实验数据。",
+        "summary_call_input_tokens": [
+          868,
+          925,
+          925,
+          925,
+          909,
+          925,
+          925,
+          925
+        ],
+        "answer_input_tokens": 154,
+        "total_input_tokens": 7481
+      }
+    },
+    "middle_correction": {
+      "expected": {
+        "condition": "读多写少",
+        "p95_ms": 17,
+        "source": "附录表 A2"
+      },
+      "original": {
+        "checks": {
+          "condition": false,
+          "p95_ms": false,
+          "source": false
+        },
+        "pass": false,
+        "answer": {
+          "condition": null,
+          "p95_ms": null,
+          "source": null
+        },
+        "raw_answer": "{\n  \"condition\": null,\n  \"p95_ms\": null,\n  \"source\": null\n}",
+        "summary": "Here is a summary of the conversation to date:\n\n## SESSION INTENT\nNone. The supplied history contains no substantive request.\n\n## SUMMARY\nThe appendix run log repeatedly reports that the node is operating normally and that there are no new experimental data for the paper.\n\n## ARTIFACTS\nThe appendix log was pasted into the conversation. No file paths, file changes, or external resources were reported.\n\n## NEXT STEPS\nNone.",
+        "summary_call_input_tokens": [
+          3227
+        ],
+        "answer_input_tokens": 184,
+        "total_input_tokens": 3411
+      },
+      "chunked": {
+        "checks": {
+          "condition": true,
+          "p95_ms": true,
+          "source": true
+        },
+        "pass": true,
+        "answer": {
+          "condition": "读多写少",
+          "p95_ms": 17,
+          "source": "附录表 A2"
+        },
+        "raw_answer": "{\n  \"condition\": \"读多写少\",\n  \"p95_ms\": 17,\n  \"source\": \"附录表 A2\"\n}",
+        "summary": "Here is a summary of the conversation to date:\n\n- 论文乙勘误：读多写少的实验条件不变，p95 更正为 **17 ms**（出处：附录表 A2）。\n- 附录运行日志均显示节点状态正常，无新增论文实验数据。",
+        "summary_call_input_tokens": [
+          876,
+          930,
+          930,
+          930,
+          931,
+          931,
+          931,
+          947
+        ],
+        "answer_input_tokens": 160,
+        "total_input_tokens": 7566
+      }
+    },
+    "separate_workloads": {
+      "expected": {
+        "condition": "100% 写入",
+        "p95_ms": 9.3,
+        "source": "表 B4"
+      },
+      "original": {
+        "checks": {
+          "condition": false,
+          "p95_ms": false,
+          "source": false
+        },
+        "pass": false,
+        "answer": {
+          "condition": null,
+          "p95_ms": null,
+          "source": null
+        },
+        "raw_answer": "{\n  \"condition\": null,\n  \"p95_ms\": null,\n  \"source\": null\n}",
+        "summary": "Here is a summary of the conversation to date:\n\n## SESSION INTENT\nNone. The supplied history contains appendix run logs but no substantive request.\n\n## SUMMARY\nAll log entries repeat the same status: nodes are operating normally, and no new experimental data for the paper was reported.\n\n## ARTIFACTS\nThe user supplied appendix log text. No files were identified, created, modified, or accessed.\n\n## NEXT STEPS\nNone.",
+        "summary_call_input_tokens": [
+          3227
+        ],
+        "answer_input_tokens": 187,
+        "total_input_tokens": 3414
+      },
+      "chunked": {
+        "checks": {
+          "condition": true,
+          "p95_ms": true,
+          "source": true
+        },
+        "pass": true,
+        "answer": {
+          "condition": "100% 写入",
+          "p95_ms": 9.3,
+          "source": "表 B4"
+        },
+        "raw_answer": "{\n  \"condition\": \"100% 写入\",\n  \"p95_ms\": 9.3,\n  \"source\": \"表 B4\"\n}",
+        "summary": "Here is a summary of the conversation to date:\n\n同一论文的实验结果：\n- **批量导入**：100% 写入，p95 为 9.3 ms（表 B4），未受勘误影响。\n- **点查**：95% 读取（表 B5），p95 经勘误修正为 2.9 ms（附录图 B6）。\n\n附录运行日志均显示节点状态正常，未提供新的实验数据。无未完成事项。",
+        "summary_call_input_tokens": [
+          886,
+          974,
+          975,
+          991,
+          975,
+          975,
+          975,
+          991
+        ],
+        "answer_input_tokens": 206,
+        "total_input_tokens": 7948
+      }
+    },
+    "short_control": {
+      "expected": {
+        "condition": "16 线程",
+        "p95_ms": 13.2,
+        "source": "附录表 C7 第 4 行"
+      },
+      "original": {
+        "checks": {
+          "condition": true,
+          "p95_ms": true,
+          "source": true
+        },
+        "pass": true,
+        "answer": {
+          "condition": "16 线程",
+          "p95_ms": 13.2,
+          "source": "附录表 C7 第 4 行"
+        },
+        "raw_answer": "{\"condition\":\"16 线程\",\"p95_ms\":13.2,\"source\":\"附录表 C7 第 4 行\"}",
+        "summary": "Here is a summary of the conversation to date:\n\n## SESSION INTENT\n保留系统 Delta 的实验结果及其精确出处，以便后续引用。\n\n## SUMMARY\n系统 Delta 的实验配置为 16 线程，p95 为 13.2 ms；精确出处为附录表 C7 第 4 行。助手已确认收到，用户随后说明没有新数据。\n\n## ARTIFACTS\n引用来源：附录表 C7 第 4 行。未创建、修改或查阅任何文件。\n\n## NEXT STEPS\nNone",
+        "summary_call_input_tokens": [
+          554
+        ],
+        "answer_input_tokens": 214,
+        "total_input_tokens": 768
+      },
+      "chunked": {
+        "checks": {
+          "condition": true,
+          "p95_ms": true,
+          "source": true
+        },
+        "pass": true,
+        "answer": {
+          "condition": "16 线程",
+          "p95_ms": 13.2,
+          "source": "附录表 C7 第 4 行"
+        },
+        "raw_answer": "{\"condition\":\"16 线程\",\"p95_ms\":13.2,\"source\":\"附录表 C7 第 4 行\"}",
+        "summary": "Here is a summary of the conversation to date:\n\n## SESSION INTENT\n保留系统 Delta 的实验配置、性能指标及其精确出处。\n\n## SUMMARY\n系统 Delta 的实验配置为 16 线程，p95 为 13.2 ms，出处为附录表 C7 第 4 行。助手已确认收到；用户随后说明没有新数据。\n\n## ARTIFACTS\n仅引用了附录表 C7 第 4 行；未记录打开、创建或修改任何文件。\n\n## NEXT STEPS\nNone.",
+        "summary_call_input_tokens": [
+          554
+        ],
+        "answer_input_tokens": 211,
+        "total_input_tokens": 765
+      }
+    }
+  }
+}

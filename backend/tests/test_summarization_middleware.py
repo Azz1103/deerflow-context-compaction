@@ -76,8 +76,7 @@ def _middleware(
     preserve_recent_skill_tokens: int = 0,
     preserve_recent_skill_tokens_per_skill: int = 0,
 ) -> DeerFlowSummarizationMiddleware:
-    model = MagicMock()
-    model.invoke.return_value = SimpleNamespace(text="compressed summary")
+    model = _StaticChatModel(text="compressed summary")
     return DeerFlowSummarizationMiddleware(
         model=model,
         trigger=trigger,

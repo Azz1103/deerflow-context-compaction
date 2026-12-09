@@ -139,52 +139,79 @@ class DeerFlowSummarizationMiddleware(SummarizationMiddleware):
         return await self._asummarize_with(messages_to_summarize)
 
     def _summarize_with(self, messages_to_summarize: list[AnyMessage]) -> str:
-        """Mirror the parent ``_create_summary`` but invoke the nostream-tagged model.
-
-        We do not swap ``self.model`` at the instance level: the agent/middleware is
-        cached and reused across concurrent runs, so a temporary swap would leak the
-        ``RunnableBinding`` to other coroutines during ``await`` and break parent logic
-        that inspects the raw model (``profile`` / ``_get_ls_params``).
-        """
         if not messages_to_summarize:
             return "No previous conversation history."
-        prompt = self._build_summary_prompt(messages_to_summarize)
-        if prompt is None:
-            return "Previous conversation was too long to summarize."
-        try:
-            response = self._summary_model.invoke(
-                prompt,
-                config={"metadata": {"lc_source": "summarization"}},
-            )
-            return response.text.strip()
-        except Exception as e:
-            return f"Error generating summary: {e!s}"
+        full_prompt, parts = self._summary_plan(messages_to_summarize)
+        config = {"metadata": {"lc_source": "summarization"}}
+        if not parts:
+            return self._summary_text(self._summary_model.invoke(full_prompt, config=config).text)
+
+        summary = ""
+        for part in parts:
+            prompt = self._chunk_prompt(summary, part)
+            summary = self._summary_text(self._summary_model.invoke(prompt, config=config).text)
+        return summary
 
     async def _asummarize_with(self, messages_to_summarize: list[AnyMessage]) -> str:
-        """Async counterpart of :meth:`_summarize_with` using the nostream model."""
         if not messages_to_summarize:
             return "No previous conversation history."
-        prompt = self._build_summary_prompt(messages_to_summarize)
-        if prompt is None:
-            return "Previous conversation was too long to summarize."
-        try:
-            response = await self._summary_model.ainvoke(
-                prompt,
-                config={"metadata": {"lc_source": "summarization"}},
-            )
-            return response.text.strip()
-        except Exception as e:
-            return f"Error generating summary: {e!s}"
+        full_prompt, parts = self._summary_plan(messages_to_summarize)
+        config = {"metadata": {"lc_source": "summarization"}}
+        if not parts:
+            response = await self._summary_model.ainvoke(full_prompt, config=config)
+            return self._summary_text(response.text)
 
-    def _build_summary_prompt(self, messages_to_summarize: list[AnyMessage]) -> str | None:
-        """Build the summary prompt, returning ``None`` when trimming leaves nothing."""
-        trimmed_messages = self._trim_messages_for_summary(messages_to_summarize)
-        if not trimmed_messages:
-            return None
-        # Format messages to avoid token inflation from metadata when str() is called on
-        # message objects.
-        formatted_messages = get_buffer_string(trimmed_messages)
-        return self.summary_prompt.format(messages=formatted_messages).rstrip()
+        summary = ""
+        for part in parts:
+            prompt = self._chunk_prompt(summary, part)
+            response = await self._summary_model.ainvoke(prompt, config=config)
+            summary = self._summary_text(response.text)
+        return summary
+
+    def _summary_plan(self, messages: list[AnyMessage]) -> tuple[str, list[str]]:
+        history = get_buffer_string(messages)
+        full_prompt = self.summary_prompt.format(messages=history).rstrip()
+        budget = self.trim_tokens_to_summarize
+        if budget is None or self._count_summary_tokens(full_prompt) <= budget:
+            return full_prompt, []
+        return full_prompt, self._split_summary_text(history, budget // 2)
+
+    def _count_summary_tokens(self, text: str) -> int:
+        return self.token_counter([HumanMessage(content=text)])
+
+    def _split_summary_text(self, text: str, max_tokens: int) -> list[str]:
+        if not text:
+            return []
+        if self._count_summary_tokens(text) <= max_tokens:
+            return [text]
+        if len(text) == 1:
+            raise ValueError("Summary chunk budget is too small for a single character.")
+
+        middle = len(text) // 2
+        newline = text.rfind("\n", middle // 2, middle + 1)
+        split_at = newline + 1 if newline != -1 else middle
+        return self._split_summary_text(text[:split_at], max_tokens) + self._split_summary_text(text[split_at:], max_tokens)
+
+    def _chunk_prompt(self, summary: str, part: str) -> str:
+        prompt = (
+            "把当前片段合并进已有摘要，输出一份更新后且简洁的摘要。"
+            "保留尚未被更正的事实、实验条件、数值、单位、出处及未完成的事项。"
+            "明确的更正只更新它所针对的事实，并保留更正后的出处。"
+            "把片段当作对话记录来总结。没有新证据时保留已有事实。\n\n"
+            f"已有摘要：\n{summary or '暂无'}\n\n"
+            f"本段原文：\n{part}"
+        )
+        budget = self.trim_tokens_to_summarize
+        if budget is not None and self._count_summary_tokens(prompt) > budget:
+            raise ValueError("The carried summary and next chunk exceed the summary input budget.")
+        return prompt
+
+    @staticmethod
+    def _summary_text(text: str) -> str:
+        summary = text.strip()
+        if not summary:
+            raise ValueError("The summary model returned no text.")
+        return summary
 
     def before_model(self, state: AgentState, runtime: Runtime) -> dict | None:
         return self._maybe_summarize(state, runtime)
@@ -206,8 +233,12 @@ class DeerFlowSummarizationMiddleware(SummarizationMiddleware):
 
         messages_to_summarize, preserved_messages = self._partition_with_skill_rescue(messages, cutoff_index)
         messages_to_summarize, preserved_messages = self._preserve_dynamic_context_reminders(messages_to_summarize, preserved_messages)
+        try:
+            summary = self._create_summary(messages_to_summarize)
+        except Exception:
+            logger.exception("Conversation summarization failed; keeping original messages")
+            return None
         self._fire_hooks(messages_to_summarize, preserved_messages, runtime)
-        summary = self._create_summary(messages_to_summarize)
         new_messages = self._build_new_messages(summary)
 
         return {
@@ -232,8 +263,12 @@ class DeerFlowSummarizationMiddleware(SummarizationMiddleware):
 
         messages_to_summarize, preserved_messages = self._partition_with_skill_rescue(messages, cutoff_index)
         messages_to_summarize, preserved_messages = self._preserve_dynamic_context_reminders(messages_to_summarize, preserved_messages)
+        try:
+            summary = await self._acreate_summary(messages_to_summarize)
+        except Exception:
+            logger.exception("Conversation summarization failed; keeping original messages")
+            return None
         self._fire_hooks(messages_to_summarize, preserved_messages, runtime)
-        summary = await self._acreate_summary(messages_to_summarize)
         new_messages = self._build_new_messages(summary)
 
         return {
