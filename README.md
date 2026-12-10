@@ -2,11 +2,11 @@
 
 基于 ByteDance DeerFlow v2.0.0（上游提交 `7e7f0410797693cf882594555ba414e0361d4c6f`）的学习项目。Long-history summarization can drop early evidence before the summarization model sees it. This project compares the original policy with sequential chunk summarization and tests that a failed summary preserves the original messages.
 
-实现先按顺序处理旧历史片段，每段带上上一段摘要。全部成功后才更新消息。上游源码和 MIT 许可证在本仓库保留，本地基线标记为 `upstream-v2.0.0`。上游 GitHub Actions 工作流存档于 `.github/upstream-workflows/`。
+当前版本优先合并完整的对话轮次。每次用摘要指令、已有摘要和下一批原文估算输入 Token。单个轮次超出预算时，先处理放得下的前缀，余下原文留到下一次。全部成功后才更新消息，任一步失败便保留原消息。上游源码和 MIT 许可证在本仓库保留，本地基线标记为 `upstream-v2.0.0`。上游 GitHub Actions 工作流存档于 `.github/upstream-workflows/`。
 
-## 对照结果
+## 对照结果（半预算分段版）
 
-固定 `gpt-6.2-sol`、4 条消息触发、保留最近 2 条、摘要预算 1,200 Token。4 组虚构样例覆盖早期出处、中段更正、两组负载及短历史对照。每项结果来自该样例一次运行。
+这组结果来自提交 `7fd3026` 的半预算分段实现。固定 `gpt-6.2-sol`、4 条消息触发、保留最近 2 条、摘要预算 1,200 Token。4 组虚构样例覆盖早期出处、中段更正、两组负载及短历史对照。每项结果来自该样例一次运行。
 
 | 指标 | 原版 | 分段版 |
 | --- | ---: | ---: |
@@ -27,7 +27,7 @@ uv run pytest tests/test_summarization_middleware.py -q
 uv run python check_early_source.py
 ```
 
-真实模型对照使用当前 `config.yaml` 中的默认模型。配置需开启压缩、使用 4 条消息触发、保留 2 条，并使用默认摘要模板。脚本会覆盖本次进程内的测试预算，调用真实模型并覆盖脚本同目录的结果 JSON。要求本地存在 `upstream-v2.0.0` Git 标签。
+真实模型对照使用当前 `config.yaml` 中的默认模型。配置需开启压缩、使用 4 条消息触发、保留 2 条，并使用默认摘要模板。脚本按当前检出的版本运行，会在本次进程内设置测试预算，并调用真实模型写入同目录的结果 JSON。历史实验结果保存在提交 `7fd3026` 中。要求本地存在 `upstream-v2.0.0` Git 标签。
 
 ```bash
 uv run python compaction_eval/compare_chunked_summary.py

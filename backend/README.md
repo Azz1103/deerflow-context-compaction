@@ -262,7 +262,7 @@ Key sections:
 - `sandbox` - Execution environment provider
 - `skills` - Skills directory paths
 - `title` - Auto-title generation settings
-- `summarization` - Context summarization settings
+- `summarization` - Keeps recent messages and summarizes older history in budgeted chunks when needed. Failed summarization keeps the original messages.
 - `subagents` - Subagent system (enabled/disabled)
 - `memory` - Memory system settings (enabled, storage, debounce, facts limits)
 

@@ -17,14 +17,13 @@ budget = config.summarization.trim_tokens_to_summarize
 prompt_has_source = any("附录表 A2" in part for part in retained)
 print("准备总结的历史有多少 Token：", middleware.token_counter(history))
 print("摘要输入最多允许多少 Token：", budget)
-print("分成了多少段：", len(retained))
+print("切出了多少个候选对话段：", len(retained))
 print("待送入模型的片段里还找得到 A2：", prompt_has_source)
 assert prompt_has_source
 if parts:
     from langchain_core.messages import get_buffer_string
 
     assert "".join(parts) == get_buffer_string(history)
-    assert all(middleware._count_summary_tokens(part) <= budget // 2 for part in parts)
 
 import asyncio
 from types import SimpleNamespace

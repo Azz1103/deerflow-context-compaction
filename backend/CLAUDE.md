@@ -689,7 +689,8 @@ See [docs/plan_mode_usage.md](docs/plan_mode_usage.md) for details.
 Automatic conversation summarization when approaching token limits:
 - Configured in `config.yaml` under `summarization` key
 - Trigger types: tokens, messages, or fraction of max input
-- Keeps recent messages while summarizing older ones
+- Keeps the configured recent messages while summarizing older ones.
+- When older history exceeds the summary input budget, pack complete turns where possible and size each request using the instructions, carried summary, and next excerpt. Keep the original messages if any chunk fails.
 
 See [docs/summarization.md](docs/summarization.md) for details.
 

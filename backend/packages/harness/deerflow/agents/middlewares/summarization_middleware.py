@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections import deque
 from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any, Protocol, override, runtime_checkable
@@ -147,8 +148,8 @@ class DeerFlowSummarizationMiddleware(SummarizationMiddleware):
             return self._summary_text(self._summary_model.invoke(full_prompt, config=config).text)
 
         summary = ""
-        for part in parts:
-            prompt = self._chunk_prompt(summary, part)
+        while parts:
+            prompt = self._next_summary_prompt(summary, parts)
             summary = self._summary_text(self._summary_model.invoke(prompt, config=config).text)
         return summary
 
@@ -162,38 +163,62 @@ class DeerFlowSummarizationMiddleware(SummarizationMiddleware):
             return self._summary_text(response.text)
 
         summary = ""
-        for part in parts:
-            prompt = self._chunk_prompt(summary, part)
+        while parts:
+            prompt = self._next_summary_prompt(summary, parts)
             response = await self._summary_model.ainvoke(prompt, config=config)
             summary = self._summary_text(response.text)
         return summary
 
-    def _summary_plan(self, messages: list[AnyMessage]) -> tuple[str, list[str]]:
+    def _summary_plan(self, messages: list[AnyMessage]) -> tuple[str, deque[str]]:
         history = get_buffer_string(messages)
         full_prompt = self.summary_prompt.format(messages=history).rstrip()
         budget = self.trim_tokens_to_summarize
+        turns: deque[str] = deque()
         if budget is None or self._count_summary_tokens(full_prompt) <= budget:
-            return full_prompt, []
-        return full_prompt, self._split_summary_text(history, budget // 2)
+            return full_prompt, turns
+
+        start = 0
+        for index, message in enumerate(messages[1:], start=1):
+            if isinstance(message, HumanMessage) and message.name != "summary" and not message.additional_kwargs.get("hide_from_ui"):
+                turns.append(get_buffer_string(messages[start:index]) + "\n")
+                start = index
+        turns.append(get_buffer_string(messages[start:]))
+        return full_prompt, turns
 
     def _count_summary_tokens(self, text: str) -> int:
         return self.token_counter([HumanMessage(content=text)])
 
-    def _split_summary_text(self, text: str, max_tokens: int) -> list[str]:
-        if not text:
-            return []
-        if self._count_summary_tokens(text) <= max_tokens:
-            return [text]
-        if len(text) == 1:
-            raise ValueError("Summary chunk budget is too small for a single character.")
+    def _next_summary_prompt(self, summary: str, remaining: deque[str]) -> str:
+        """Pack complete turns, splitting an oversized turn only when necessary."""
+        budget = self.trim_tokens_to_summarize
+        assert budget is not None
 
-        middle = len(text) // 2
-        newline = text.rfind("\n", middle // 2, middle + 1)
-        split_at = newline + 1 if newline != -1 else middle
-        return self._split_summary_text(text[:split_at], max_tokens) + self._split_summary_text(text[split_at:], max_tokens)
+        part = ""
+        while remaining:
+            candidate = part + remaining[0]
+            if self._count_summary_tokens(self._chunk_prompt(summary, candidate)) > budget:
+                break
+            part = candidate
+            remaining.popleft()
+        if part:
+            return self._chunk_prompt(summary, part)
+
+        turn = remaining.popleft()
+        split_at = len(turn)
+        while split_at > 1:
+            split_at //= 2
+            newline = turn.rfind("\n", split_at // 2, split_at)
+            if newline != -1:
+                split_at = newline + 1
+            prompt = self._chunk_prompt(summary, turn[:split_at])
+            if self._count_summary_tokens(prompt) <= budget:
+                remaining.appendleft(turn[split_at:])
+                return prompt
+
+        raise ValueError("The carried summary leaves too little room for the next chunk.")
 
     def _chunk_prompt(self, summary: str, part: str) -> str:
-        prompt = (
+        return (
             "把当前片段合并进已有摘要，输出一份更新后且简洁的摘要。"
             "保留尚未被更正的事实、实验条件、数值、单位、出处及未完成的事项。"
             "明确的更正只更新它所针对的事实，并保留更正后的出处。"
@@ -201,10 +226,6 @@ class DeerFlowSummarizationMiddleware(SummarizationMiddleware):
             f"已有摘要：\n{summary or '暂无'}\n\n"
             f"本段原文：\n{part}"
         )
-        budget = self.trim_tokens_to_summarize
-        if budget is not None and self._count_summary_tokens(prompt) > budget:
-            raise ValueError("The carried summary and next chunk exceed the summary input budget.")
-        return prompt
 
     @staticmethod
     def _summary_text(text: str) -> str:

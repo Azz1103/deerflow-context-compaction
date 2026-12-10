@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 from langchain.agents import create_agent
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage, ToolMessage, get_buffer_string
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langgraph.constants import TAG_NOSTREAM
 
@@ -132,6 +132,52 @@ def test_before_summarization_hook_receives_messages_before_compression() -> Non
     assert captured[0].agent_name is None
     assert isinstance(result["messages"][0], RemoveMessage)
     assert result["messages"][1].content.startswith("Here is a summary")
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("use_async", [False, True], ids=["sync", "async"])
+async def test_chunked_summary_recalculates_budget_after_a_long_intermediate_summary(use_async: bool) -> None:
+    budget = 440
+    carried_summary = "已记录" * 80
+    evidence = "更正后的 p95 是 17 ms，出处是附录表 A2。"
+    older = [
+        HumanMessage(content="初稿条件：" + "甲" * 100),
+        AIMessage(content="已记录初稿。"),
+        HumanMessage(content=evidence + "附录内容。" * 75),
+        AIMessage(content="已记录更正。"),
+    ]
+    recent = [HumanMessage(content="最后结果是什么？"), AIMessage(content="正在汇总。")]
+    prompts: list[str] = []
+
+    def summarize(prompt: str, *, config: dict) -> SimpleNamespace:
+        prompts.append(prompt)
+        return SimpleNamespace(text=carried_summary)
+
+    async def asummarize(prompt: str, *, config: dict) -> SimpleNamespace:
+        return summarize(prompt, config=config)
+
+    middleware = DeerFlowSummarizationMiddleware(
+        model=_StaticChatModel(),
+        trigger=("messages", 4),
+        keep=("messages", 2),
+        summary_prompt="{messages}",
+        trim_tokens_to_summarize=budget,
+        token_counter=lambda messages: sum(len(message.content) for message in messages),
+    )
+    middleware._summary_model = SimpleNamespace(invoke=summarize, ainvoke=asummarize)
+    state = {"messages": [*older, *recent]}
+    result = await middleware.abefore_model(state, _runtime()) if use_async else middleware.before_model(state, _runtime())
+
+    assert result is not None
+    assert isinstance(result["messages"][0], RemoveMessage)
+    assert result["messages"][-2:] == recent
+    assert len(prompts) > 2
+    assert all(middleware._count_summary_tokens(prompt) <= budget for prompt in prompts)
+    assert carried_summary in prompts[1]
+    parts = [prompt.split("本段原文：\n", 1)[1] for prompt in prompts]
+    assert parts[0] == get_buffer_string(older[:2]) + "\n"
+    assert evidence in "".join(parts)
+    assert "".join(parts) == get_buffer_string(older)
 
 
 def test_summarization_middleware_emits_frontend_update_key_in_agent_stream() -> None:
